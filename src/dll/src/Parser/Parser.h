@@ -16,6 +16,7 @@ namespace Nilesoft
 		private:
 			Lexer *l = nullptr;
 			string m_path;
+			NativeMenu *m_local_menu{};
 
 			size_t	prevCol = 0;
 			size_t	start_col = 0;
@@ -110,6 +111,7 @@ namespace Nilesoft
 
 			bool parse_menu_item(NativeMenu *menu, uint32_t type);
 			void parse_menu(NativeMenu *menu, bool has_curly = true);
+			void parse_local_menu(NativeMenu *menu);
 			bool parse_modify_properties(NativeMenu *item, uint32_t action = 0);
 
 			void parse_loc(bool has_curly = false);
@@ -182,6 +184,7 @@ namespace Nilesoft
 
 		public:
 			Parser();
+			Parser(const std::wstring_view &path, NativeMenu *menu);
 			~Parser();
 
 

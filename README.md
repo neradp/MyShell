@@ -129,6 +129,29 @@ action via `modify` takes precedence.
   Custom commands and submenus are preserved.
 - Set `toolbar.enabled = false` to restore the normal text-command behavior.
 
+### Folder-specific menu items
+
+Folder-specific menu configuration is opt-in. Add this inside the active
+configuration's `settings` block:
+
+```nss
+local
+{
+    enabled = true
+    depth = 3
+}
+```
+
+When enabled, Shell searches for the nearest `shell.nss` in the context folder
+and up to three parent folders. A depth of `0` checks only the context folder;
+the maximum supported depth is `32`. Search stops at the folder containing the
+active global configuration, so the global `shell.nss` is never loaded a second
+time as a local menu file.
+
+The local file is a menu fragment: it may define `item`, `menu`, `separator`,
+variables, and imports, but cannot change global settings, themes, or existing
+system menu items. Keep in mind that local menu files can define commands.
+
 Action recognition uses Shell's localized Windows menu-title mapping, not
 hard-coded Slovak or English labels. Arbitrary host labels may not be recognized.
 NSS rules that remove native actions or relocate them into custom submenus can

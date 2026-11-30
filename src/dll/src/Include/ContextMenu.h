@@ -658,6 +658,7 @@ plutovg_move_to(pluto, start.x, start.y);
 			DPI dpi;
 			bool common = true;
 			CACHE *_cache{};
+			std::unique_ptr<NativeMenu> _local_dynamic;
 			Visibility _vis = Visibility::Normal;
 
 			std::vector<uint32_t> parent_level;
@@ -720,6 +721,7 @@ plutovg_move_to(pluto, start.x, start.y);
 			ContextMenu *get_prop(auto hWnd) { return Prop::Get(hWnd); }
 
 			void init_cfg();
+			void load_local_menu();
 			bool prepare_new_items(PositionList &posList, const std::vector<NativeMenu *> &list, MenuItemInfo *owner, menu_t *menu, bool moved = false);
 			bool prepare_system_items(PositionList &list, menu_t *menu);
 			bool prepare_system_items2(PositionList &list, menu_t *menu);

@@ -12,8 +12,11 @@ namespace Nilesoft
 	{
 		extern Logger &_log = Logger::Instance();
 
-		Parser::Parser()
+		Parser::Parser() : Parser(std::wstring_view{}, nullptr) {}
+
+		Parser::Parser(const std::wstring_view &path, NativeMenu *menu)
 		{
+			m_local_menu = menu;
 			context.Application = &Initializer::instance->application;
 
 			context.Cache = Initializer::instance->cache;
@@ -21,45 +24,64 @@ namespace Nilesoft
 			context.variables.runtime = &context.Cache->variables.runtime;
 			context.Selections = nullptr;
 
-			string cfg;
-			if(RegistryConfig::get(nullptr, L"config", cfg) && !cfg.empty())
+			if(!path.empty())
+				m_path = string(path);
+			else
 			{
-				//if(Path::IsFileExists(cfg))
-				m_path = cfg.move();
-			}
-
-			if(m_path.empty() || !Path::IsFileExists(m_path))
-			{
-				if(Path::IsFileExists(context.Application->ConfigPortable))
-					m_path = context.Application->ConfigPortable;
-				else
+				string cfg;
+				if(RegistryConfig::get(nullptr, L"config", cfg) && !cfg.empty())
 				{
-					/*string ss = L"config file ";
-					if(!m_path.empty())
-						ss.append_format(L"'%s' ", m_path.c_str());
-					ss.append(L"not found.");
-					_log.warning(ss);
-					.*/
-					string ss = L"config file ";
-					if(!m_path.empty())
+					//if(Path::IsFileExists(cfg))
+					m_path = cfg.move();
+				}
+
+				if(m_path.empty() || !Path::IsFileExists(m_path))
+				{
+					if(Path::IsFileExists(context.Application->ConfigPortable))
+						m_path = context.Application->ConfigPortable;
+					else
 					{
-						ss += L"'";
-						ss += m_path;
-						ss += L"' ";
+						string ss = L"config file ";
+						if(!m_path.empty())
+						{
+							ss += L"'";
+							ss += m_path;
+							ss += L"' ";
+						}
+						ss += L"not found.";
+						_log.warning(ss);
+						return;
 					}
-					ss += L"not found.";
-					_log.warning(ss);
-					return;
 				}
 			}
 
-			context.Application->Config = m_path;
+			if(menu)
+			{
+				if(!Path::IsFileExists(m_path))
+				{
+					Logger::Warning(L"local menu config file not found, '%s'", m_path.c_str());
+					return;
+				}
+			}
+			else
+			{
+				context.Application->Config = m_path;
+				context.Cache->config_path = Path::Full(m_path).release().move();
+			}
 
 			_imports.emplace_back(new Lexer);
 			l = _imports.front().get();
 			
 			if(!l->load_File(m_path.c_str()) || l->length < 5)
 			{
+				if(menu)
+				{
+					m_error = true;
+					error_code = l->error == TokenError::None ? TokenError::InvalidConfigFile : l->error;
+					Logger::Error(L"Cannot load local menu config '%s': %s", m_path.c_str(),
+						ParserException::errortostr(error_code));
+					return;
+				}
 				if(HasError())
 				{
 					error(l->length < 5 ? TokenError::InvalidConfigFile : l->error, m_path.c_str());
@@ -408,6 +430,9 @@ namespace Nilesoft
 				if(l->eof || l->tok == L'}')
 					break;
 
+				if(m_local_menu && l->tok == L'@')
+					error(TokenError::IdentifierConfigUnexpected, l->column);
+
 				// local variables definition
 				if(parse_variable(&menu->variables))
 					continue;
@@ -433,6 +458,8 @@ namespace Nilesoft
 				}
 				else if(type == CONFIG_MODIFY || type == IDENT_REMOVE)
 				{
+					if(m_local_menu)
+						error(TokenError::IdentifierConfigUnexpected, prevCol);
 					parse_modify_items(type);
 					continue;
 				}
@@ -514,6 +541,46 @@ namespace Nilesoft
 					parse_menu(menu, false);
 			}
 			return true;
+		}
+
+		void Parser::parse_local_menu(NativeMenu *menu)
+		{
+			while(!l->eof)
+			{
+				skip();
+				if(l->eof)
+					break;
+
+				prevCol = l->column;
+				if(l->tok == L'@')
+					error(TokenError::IdentifierConfigUnexpected, l->column);
+
+				if(parse_variable(&menu->variables))
+					continue;
+
+				auto type = parse_ident(false);
+				if(type == CONFIG_IMPORT)
+				{
+					auto ret = load_import(l->line, l->column, true, false);
+					if(ret > 0)
+					{
+						parse_local_menu(menu);
+						pop_import();
+					}
+					continue;
+				}
+
+				if(type != MENU_TYPE_MENU && type != MENU_TYPE_ITEM &&
+				   type != MENU_TYPE_SEP && type != MENU_TYPE_SEPARATOR)
+					error(TokenError::IdentifierConfigUnexpected, prevCol);
+
+				std::unique_ptr<NativeMenu> item(new NativeMenu(menu));
+				if(parse_menu_item(item.get(), type))
+				{
+					menu->items.push_back(item.release());
+					TotalMenuCount++;
+				}
+			}
 		}
 
 		void Parser::parse_modify_items(uint32_t action)
@@ -919,6 +986,11 @@ namespace Nilesoft
 				{MENU_IMAGE, &sets->new_items.image},
 			} };
 
+			SETTING _local = { CONFIG_LOCAL, &sets->local_menu.enabled, {
+				{IDENT_ENABLED, &sets->local_menu.enabled},
+				{CONFIG_DEPTH, &sets->local_menu.depth}
+			} };
+
 			SETTING _tip = { IDENT_TIP, &sets->tip.enabled, {
 				{IDENT_ENABLED, &sets->tip.enabled},
 				{IDENT_DEFAULT, &sets->tip.normal},
@@ -956,7 +1028,7 @@ namespace Nilesoft
 					{ IDENT_WINDOW, &sets->exclude.window },
 					{ IDENT_PROCESS, &sets->exclude.process }
 				}},
-				_tip, _modify, _new,
+				_tip, _modify, _new, _local,
 			} };
 
 			auto _setting = &_settings;
@@ -1136,7 +1208,31 @@ namespace Nilesoft
 					path = Path::Combine(l->location, path).move();
 			}
 
-			path = Path::FixSeparator(path).move();
+			if(m_local_menu && path.length() > 1 && path[0] == L'\\' && path[1] == L'\\')
+			{
+				auto suffix = Path::FixSeparator(path.substr(2));
+				path = (string(L"\\\\") + suffix).move();
+			}
+			else
+				path = Path::FixSeparator(path).move();
+
+			if(m_local_menu)
+			{
+				if(_imports.size() >= 16)
+				{
+					Logger::Error(L"local menu import depth exceeded at '%s'", path.c_str());
+					error(TokenError::ImportUnexpected, col, line);
+				}
+
+				auto global_config = context.Cache->config_path;
+				auto import_path = Path::Full(path);
+				import_path.release();
+				if(!global_config.empty() && import_path.equals(global_config, true))
+				{
+					Logger::Error(L"local menu import cannot load global config '%s'", path.c_str());
+					error(TokenError::ImportUnexpected, col, line);
+				}
+			}
 
 			auto hash = path.hash();
 			
@@ -1313,17 +1409,30 @@ namespace Nilesoft
 					}
 				};
 
+				if(m_local_menu && (m_error || _imports.empty() || l->length == 0))
+					return false;
 				if(_imports.empty() || (l->length == 0 && !m_error))
 					return true;
 			
 				context.Runtime = false;
 
 				auto cache = context.Cache;
-				cache->dynamic.type = NativeMenuType::Menu;
-				cache->dynamic.fso.set(TRUE);
+				if(m_local_menu)
+				{
+					m_local_menu->type = NativeMenuType::Main;
+					m_local_menu->fso.set(TRUE);
+				}
+				else
+				{
+					cache->dynamic.type = NativeMenuType::Menu;
+					cache->dynamic.fso.set(TRUE);
+				}
 
 				location = Path::Parent(l->path);
-				parse_config();
+				if(m_local_menu)
+					parse_local_menu(m_local_menu);
+				else
+					parse_config();
 
 				result = /*parse_config() && */!m_error;
 				if(result)

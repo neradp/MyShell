@@ -425,6 +425,7 @@ namespace Nilesoft
 
 			std::vector<NativeMenu*>	statics;
 			NativeMenu					dynamic;
+			string						config_path;
 			FontCache					fonts;
 			PackagesCache				Packages;
 			std::vector<ImageCache>		images;

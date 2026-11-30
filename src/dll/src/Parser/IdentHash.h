@@ -10,6 +10,8 @@ namespace Nilesoft
 		constexpr auto CONFIG_IMAGES = 0x04B8121BU;
 		constexpr auto CONFIG_SET = 0x0B88A991U;
 		constexpr auto CONFIG_SETTINGS = 0x1304DC16U;
+		constexpr auto CONFIG_LOCAL = 0x0FDFE6B0U;
+		constexpr auto CONFIG_DEPTH = 0x0F49E09AU;
 		constexpr auto CONFIG_CONST = 0x0F3D3B4CU;
 		constexpr auto CONFIG_VAR = 0x0B88B5CEU;
 		constexpr auto CONFIG_VARIABLES = 0x6BD9E13EU;

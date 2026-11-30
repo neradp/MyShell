@@ -1102,6 +1102,11 @@ namespace Nilesoft
 			if(menu->is_main)
 			{
 				menu->dynamics = _cache->dynamic.items;
+				if(_local_dynamic)
+				{
+					menu->dynamics.insert(menu->dynamics.end(),
+						_local_dynamic->items.begin(), _local_dynamic->items.end());
+				}
 				menu->std_items = &__system_menu_tree->items;
 			}
 			else
@@ -4364,6 +4369,109 @@ namespace Nilesoft
 			return false;
 		}
 
+		void ContextMenu::load_local_menu()
+		{
+			auto settings = &_cache->settings.local_menu;
+			if(!_settings.new_items.enabled ||
+			   Selected.Window.id == WINDOW_TASKBAR ||
+			   Selected.Window.id == WINDOW_START ||
+			   Selected.Window.id == WINDOW_EDIT ||
+			   !_context.eval_bool(settings->enabled))
+				return;
+
+			int depth = 3;
+			Object depth_value;
+			if(_context.eval_number(settings->depth, depth_value))
+			{
+				depth = depth_value.to_number<int>();
+				if(depth < 0 || depth > 32)
+				{
+					Logger::Warning(L"local menu search depth must be between 0 and 32; got %d", depth);
+					return;
+				}
+			}
+
+			auto normalize_directory = [](const std::wstring_view &path)
+			{
+				auto directory = Path::Full(path);
+				directory.release();
+				while(directory.length() > 3 && directory.back(Path::Separator, false))
+					directory.trim_end(Path::Separator);
+				return directory;
+			};
+
+			auto global_config = _cache->config_path;
+			if(global_config.empty())
+				return;
+
+			auto global_config_directory = normalize_directory(Path::Parent(global_config));
+			if(Selected.Items.empty() || !Path(Selected.Directory).is_absolute())
+				return;
+			auto directory = normalize_directory(Selected.Directory);
+			if(directory.empty() || !Path::IsDirectoryExists(directory))
+				return;
+
+			if(!Selected.Background && Selected.Items.size() > 1)
+			{
+				for(auto item : Selected.Items)
+				{
+					if(!item || !Path(item->Path).is_absolute() ||
+					   !normalize_directory(Path::Parent(item->Path)).equals(directory, true))
+						return;
+				}
+			}
+
+			auto is_unc_share_root = [](const string &path)
+			{
+				if(path.length() < 5 || path[0] != L'\\' || path[1] != L'\\')
+					return false;
+
+				size_t separators = 0;
+				for(size_t i = 2; i < path.length(); ++i)
+					separators += path[i] == L'\\';
+				return separators <= 1;
+			};
+
+			for(int level = 0; level <= depth; ++level)
+			{
+				if(directory.equals(global_config_directory, true))
+					break;
+
+				auto candidate = Path::Full(Path::Combine(directory, L"shell.nss"));
+				candidate.release();
+				if(candidate.equals(global_config, true))
+					break;
+
+				auto attributes = ::GetFileAttributesW(candidate);
+				if(Path::IsFile(attributes))
+				{
+					auto local_menu = std::make_unique<NativeMenu>();
+					Parser parser(candidate, local_menu.get());
+					if(parser.Load())
+						_local_dynamic = std::move(local_menu);
+					return;
+				}
+				if(attributes == INVALID_FILE_ATTRIBUTES)
+				{
+					auto error = ::GetLastError();
+					if(error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+					{
+						Logger::Warning(L"Cannot inspect local menu config '%s' (error %lu)",
+							candidate.c_str(), error);
+						return;
+					}
+				}
+
+				if(level == depth || is_unc_share_root(directory))
+					break;
+
+				auto parent = normalize_directory(Path::Parent(directory));
+				if(parent.empty() || parent.equals(directory, true))
+					break;
+				directory = parent.move();
+			}
+		}
+
 		HMENU ContextMenu::MenuHandle() const { return _hMenu; }
 
 		void ContextMenu::build_main_system_menuitems(menuitem_t *menu, bool is_root)
@@ -4793,6 +4901,7 @@ namespace Nilesoft
 				::DwmIsCompositionEnabled(reinterpret_cast<BOOL *>(&composition.DwmEnabled));
 				
 				init_cfg();
+				load_local_menu();
 				
 				if(!_windowSubclass.hook(hwnd.owner, WindowSubclassProc, CONTEXTMENUSUBCLASS, this))
 				{

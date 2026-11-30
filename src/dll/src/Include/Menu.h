@@ -63,6 +63,12 @@ namespace Nilesoft
 				auto_expr keys;
 			} new_items;
 
+			struct
+			{
+				auto_expr enabled;
+				auto_expr depth;
+			} local_menu;
+
 			struct MARGIN
 			{
 				uint32_t id = IDENT_MARGIN;
