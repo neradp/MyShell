@@ -2,6 +2,7 @@
 #include "Include/ContextMenu.h"
 #include "Library/detours.h"
 #include "RegistryConfig.h"
+#include <ProcessPolicy.h>
 #include <UIAutomation.h>
 #include "Include/ClassFactory.h"
 using namespace Nilesoft::Shell;
@@ -194,6 +195,7 @@ struct
 	string path;
 	bool explorer{};
 	bool contextmenuhandler{};
+	bool rejected{};
 	HMODULE handle{};
 
 	bool init()
@@ -954,6 +956,21 @@ BOOL APIENTRY DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID)
 			//::_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG);
 #endif
 			_loader.init();
+			_loader.rejected = true;
+
+			if(!_loader.explorer && !_loader.path.ends_with(L"\\shell.exe", true))
+			{
+				Nilesoft::Shell::ProcessPolicy policy;
+				auto status = policy.read();
+				auto name = Path::Name(_loader.path);
+				if(status != ERROR_SUCCESS || !policy.allows(name.c_str()))
+				{
+					::OutputDebugStringW(status != ERROR_SUCCESS ?
+						L"MyShell: cannot read process policy; DLL initialization refused.\n" :
+						L"MyShell: process is not allowed; DLL initialization refused.\n");
+					return FALSE;
+				}
+			}
 
 			if(!_loader.explorer && !_loader.path.ends_with(L"\\shell.exe"))
 			{
@@ -972,6 +989,7 @@ BOOL APIENTRY DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID)
 				}*/
 			}
 
+			_loader.rejected = false;
 			//if(!loader)
 			//	_log.info(L"Load '%s'", Path::Module(nullptr).c_str());
 
@@ -1095,6 +1113,8 @@ BOOL APIENTRY DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID)
 		}
 		else if(dwReason == DLL_PROCESS_DETACH)
 		{
+			if(_loader.rejected)
+				return TRUE;
 			if(!is_registered())
 			{
 				if(_loader.explorer)

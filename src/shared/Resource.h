@@ -26,6 +26,12 @@ namespace Nilesoft
 
 #define APP_COMPANY				L"Nilesoft"
 #define APP_COMPANYLTD			APP_COMPANY L" Ltd"
+#define IDD_PROCESSES            2100
+#define IDC_PROCESS_RESTRICT     2101
+#define IDC_PROCESS_NAMES        2102
+#define IDC_PROCESS_HOLDERS      2103
+#define IDC_PROCESS_REFRESH      2104
+
 #define APP_NAMEA				"Shell"
 #define APP_NAME				L"Shell"
 #define APP_FULLNAME			APP_COMPANY L" " APP_NAME

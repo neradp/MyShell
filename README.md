@@ -85,6 +85,35 @@ exclude.where = !process.is_explorer and
 Exclusion controls menu customization; it does not prevent Windows from loading
 the registered DLL into applications that use Shell components.
 
+### Control which programs load Shell
+
+Open `shell.exe` and select **Processes...**. The restriction is **off by
+default**. To enable it, check **Allow Shell only in the listed programs**,
+edit the list, and select **Save**.
+
+- Enter one executable filename per line, including `.exe`. Matching is exact
+  and case-insensitive; paths and wildcards are not supported.
+- Explorer and `shell.exe` are always permitted. The initial editable list
+  includes `TOTALCMD64.EXE`, `TOTALCMD.EXE`, and `Everything.exe`.
+- Settings are per Windows user, stored as the `Policy` registry value under
+  `HKCU\SOFTWARE\Nilesoft\Shell\Processes` (64-bit registry view). Use the manager
+  as the same Windows account that runs the target applications.
+- Disallowed hosts are rejected during DLL initialization, before Shell installs
+  its hooks or loads configuration. Windows may briefly map the DLL first:
+  this is not a security boundary and does not guarantee zero mapping.
+- Already loaded DLLs remain loaded. Close/restart those applications before
+  replacing the DLL. Permitted applications, including Explorer, can still lock it.
+- The existing `disable\3rdparty` registry switch still takes precedence.
+  NSS `exclude.*` settings also still apply to menus in permitted hosts.
+
+The same dialog lists processes reported by Windows Restart Manager for the
+registered context-menu DLL, or the DLL beside the manager if it is not
+registered. It displays the inspected path and PIDs; **Refresh** updates the list.
+This is diagnostic only: it never terminates processes or unloads modules.
+Protected processes and permission limitations can prevent a complete list.
+An unreadable or malformed process policy refuses initialization in third-party
+hosts and reports a debugger diagnostic; Explorer and the manager remain usable.
+
 ### Enable the toolbar
 
 Add this inside the existing `settings` block:

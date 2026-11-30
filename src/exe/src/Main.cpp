@@ -11,6 +11,7 @@
 #include <shlobj.h>
 #include <Library/PlutoVGWrap.h>
 #include <RegistryConfig.h>
+#include "ProcessDialog.h"
 
 //#pragma comment(lib, "mincore.lib")
 #pragma comment(lib, "UxTheme.lib")
@@ -50,6 +51,7 @@ BOOL CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 #define ID_EMAIL 0x008
 #define ID_GITHUB 0x009
 #define ID_DOCS 0x00d
+#define ID_PROCESSES 0x00e
 
 /////////
 #define SetWindowStyle(hwnd, style)	 ::SetWindowLongW((hwnd), GWL_STYLE, (style))
@@ -639,7 +641,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPWSTR,
         ::GetClientRect(::GetDesktopWindow(), &rc_screen);
 
         rc_window.right = dpi(430);
-        rc_window.bottom = dpi(220);
+        rc_window.bottom = dpi(250);
 
         rc_window.left = (rc_screen.right - rc_window.right) / 2;
         rc_window.top = (rc_screen.bottom - rc_window.bottom) / 2;
@@ -708,8 +710,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPWSTR,
 		auto btn_reg = new UI::Button(L"Register\tCtrl+R", rc_reg, ID_REG, main_window, BS_OWNERDRAW);
         auto btn_unreg = new UI::Button(L"Unregister\tCtrl+U", rc_unreg, ID_UNREG, main_window, BS_OWNERDRAW);
         auto btn_restart = new UI::Button(L"Restart Explorer\tCtrl+X", { rc_reg.left, rc_unreg.top + offset_2 + btn_h, btn_w, btn_h }, ID_RESTART, main_window, BS_OWNERDRAW);
+		auto btn_processes = new UI::Button(L"Processes...", { rc_reg.left, btn_restart->Rect.top + offset_2 + btn_h, btn_w, btn_h }, ID_PROCESSES, main_window, BS_OWNERDRAW);
 
-        auto tt = btn_restart->Rect.top + dpi(30) + btn_h + offset_2;
+        auto tt = btn_processes->Rect.top + dpi(30) + btn_h + offset_2;
         auto tl = btn_restart->Rect.left;
 
         auto btn_web = new UI::Button(L"\uE11F", { tl, tt, btn_h, btn_h }, ID_WEB, main_window, BS_OWNERDRAW, _hfont_icon,  L"Website Ctrl+W");
@@ -725,11 +728,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE, _In_ LPWSTR,
         auto btn_donate = new UI::Button(L"\uE1A8", { tl, tt, btn_h, btn_h }, ID_DONATE, main_window, BS_OWNERDRAW, _hfont_icon, L"Donate Ctrl+D");
 
 
-        main_window->SetColor({ btn_reg, btn_unreg,btn_restart,btn_donate,btn_web,btn_email,btn_bug }, 
+        main_window->SetColor({ btn_reg, btn_unreg,btn_restart,btn_processes,btn_donate,btn_web,btn_email,btn_bug },
 							  m_theme.text.nor, m_theme.back.nor, m_theme.text.sel, m_theme.back.sel);//0xeeeee0
         main_window->SetColor({ btn_close }, 0xFFFFFF, m_theme.back.nor, m_theme.text.nor, 0x2311E8);//E81123
 
-		btn_reg->OnDraw = btn_unreg->OnDraw = btn_restart->OnDraw = btn_on_paint;
+		btn_reg->OnDraw = btn_unreg->OnDraw = btn_restart->OnDraw = btn_processes->OnDraw = btn_on_paint;
 
         auto ret = app.Run(main_window);
 
@@ -1045,6 +1048,11 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
                 case ID_CLOSE:
                     ::DestroyWindow(hWnd);
                     break;
+				case ID_PROCESSES:
+					if(::DialogBoxParamW(_hInstance, MAKEINTRESOURCEW(IDD_PROCESSES),
+						hWnd, process_dialog_proc, 0) == -1)
+						process_dialog_error(hWnd, L"Cannot open the process manager", ::GetLastError());
+					break;
                 case ID_MINIMIZE:
                     SendMessage(hWnd, WM_SYSCOMMAND, SC_MINIMIZE, lParam);
                     break;

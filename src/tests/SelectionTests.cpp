@@ -12,6 +12,7 @@
 #include "Include/ShellExtSelectionRetriever.h"
 #include "Include/MenuToolbar.h"
 #include "Include/LocalMenu.h"
+#include <ProcessPolicy.h>
 
 using Microsoft::WRL::ComPtr;
 volatile long g_cDllRef = 0;
@@ -436,6 +437,37 @@ static void runTests()
 	check(!ShellExtSelectionRetriever::TakeSelection(secondMenu.handle, selection), "Destroyed handler removed");
 }
 
+static void runProcessPolicyTests()
+{
+	using Nilesoft::Shell::ProcessPolicy;
+	ProcessPolicy policy;
+	check(policy.allows(L"unlisted.exe"), "Process restriction must be opt-in");
+	const wchar_t restricted[] = L"restricted\0TOTALCMD64.EXE\0Some App.exe\0";
+	check(policy.parse({std::begin(restricted), std::end(restricted)}) == ERROR_SUCCESS,
+		"Read a restricted process policy");
+	check(policy.allows(L"totalcmd64.exe") && policy.allows(L"SOME APP.EXE") &&
+		!policy.allows(L"other.exe") && !policy.allows(L"totalcmd64.exe.bak"),
+		"Process matching must be exact and case-insensitive");
+	const wchar_t empty[] = L"restricted\0";
+	check(policy.parse({std::begin(empty), std::end(empty)}) == ERROR_SUCCESS &&
+		policy.allows(L"EXPLORER.EXE") && policy.allows(L"Shell.exe") &&
+		!policy.allows(L"totalcmd64.exe"),
+		"An empty allowlist must retain management and Explorer access only");
+	const wchar_t unrestricted[] = L"unrestricted\0";
+	check(policy.parse({std::begin(unrestricted), std::end(unrestricted)}) == ERROR_SUCCESS &&
+		policy.allows(L"anything.exe"), "Turning off the policy must restore other hosts");
+	const wchar_t badName[] = L"restricted\0C:\\app.exe\0";
+	check(policy.parse({std::begin(badName), std::end(badName)}) == ERROR_INVALID_DATA &&
+		policy.allows(L"anything.exe"), "Invalid policy must not partially replace existing state");
+	check(policy.parse({L'x', 0, 0}) == ERROR_INVALID_DATA &&
+		policy.parse({L'r', 0}) == ERROR_INVALID_DATA &&
+		policy.parse({}) == ERROR_INVALID_DATA,
+		"Reject malformed or unterminated registry policies");
+	check(!ProcessPolicy::valid_name(L"*.exe") && !ProcessPolicy::valid_name(L"app.exe\n") &&
+		!ProcessPolicy::valid_name(L"app") && !ProcessPolicy::valid_name(L".exe"),
+		"Process names must not contain patterns, controls, or omit the executable name");
+}
+
 int wmain()
 {
 	auto result = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -447,6 +479,7 @@ int wmain()
 	int exitCode = 0;
 	try
 	{
+		runProcessPolicyTests();
 		runTests();
 		check(g_cDllRef == 0, "All COM references must be released");
 		std::cout << "Selection tests passed\n";
