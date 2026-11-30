@@ -5,10 +5,13 @@
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <thread>
+#include <vector>
 #include "Include/ClassFactory.h"
 #include "Include/ShellExtSelectionRetriever.h"
 #include "Include/MenuToolbar.h"
+#include "Include/LocalMenu.h"
 
 using Microsoft::WRL::ComPtr;
 volatile long g_cDllRef = 0;
@@ -290,6 +293,33 @@ static void runToolbarTests()
 static void runTests()
 {
 	runToolbarTests();
+	struct LocalItem
+	{
+		std::wstring Path;
+		bool directory;
+		bool IsDirectory() const { return directory; }
+	};
+	struct LocalSelection
+	{
+		bool Background;
+		std::vector<LocalItem *> Items;
+		std::wstring Directory;
+	};
+	LocalItem folder{L"C:\\projects\\test", true};
+	LocalItem file{L"C:\\projects\\file.txt", false};
+	LocalSelection local{false, {&folder}, L"C:\\projects"};
+	check(Nilesoft::Shell::local_menu_search_directory(local) == folder.Path,
+		"Single folder lookup must start inside the selected folder");
+	local.Items = {&file};
+	check(Nilesoft::Shell::local_menu_search_directory(local) == local.Directory,
+		"File lookup must start in its containing folder");
+	local.Items = {&folder, &file};
+	check(Nilesoft::Shell::local_menu_search_directory(local) == local.Directory,
+		"Multiple selections must retain the containing folder");
+	local.Background = true;
+	local.Items = {&folder};
+	check(Nilesoft::Shell::local_menu_search_directory(local) == local.Directory,
+		"Background lookup must retain its context folder");
 	ComPtr<IClassFactory> factory;
 	check(ClassFactory::CreateClassObject(IID_IClassFactory, nullptr) == E_POINTER,
 		"Null exported factory output");

@@ -1,6 +1,7 @@
 #include <pch.h>
 #include "Include/Theme.h"
 #include "Include/ContextMenu.h"
+#include "Include/LocalMenu.h"
 #include "Include/ShellExtSelectionRetriever.h"
 #include "Include/stb_image_write.h"
 
@@ -4405,9 +4406,10 @@ namespace Nilesoft
 				return;
 
 			auto global_config_directory = normalize_directory(Path::Parent(global_config));
-			if(Selected.Items.empty() || !Path(Selected.Directory).is_absolute())
+			const auto &start_directory = local_menu_search_directory(Selected);
+			if(Selected.Items.empty() || !Path(start_directory).is_absolute())
 				return;
-			auto directory = normalize_directory(Selected.Directory);
+			auto directory = normalize_directory(start_directory);
 			if(directory.empty() || !Path::IsDirectoryExists(directory))
 				return;
 

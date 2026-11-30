@@ -143,10 +143,12 @@ local
 ```
 
 When enabled, Shell searches for the nearest `shell.nss` in the context folder
-and up to three parent folders. A depth of `0` checks only the context folder;
-the maximum supported depth is `32`. Search stops at the folder containing the
-active global configuration, so the global `shell.nss` is never loaded a second
-time as a local menu file.
+and up to three parent folders. For a single selected folder, the search starts
+inside that folder; for files and multiple selections it starts in their containing
+folder. A depth of `0` checks only the starting folder; the maximum supported
+depth is `32`. Search stops at the folder containing the active global
+configuration, so the global `shell.nss` is never loaded a second time as a
+local menu file.
 
 The local file is a menu fragment: it may define `item`, `menu`, `separator`,
 variables, and imports, but cannot change global settings, themes, or existing
