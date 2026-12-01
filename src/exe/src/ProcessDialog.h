@@ -3,11 +3,79 @@
 #include <restartmanager.h>
 #include <ProcessPolicy.h>
 #include <algorithm>
+#include <commctrl.h>
+#include <dwmapi.h>
 
 #pragma comment(lib, "Rstrtmgr.lib")
 
 namespace Nilesoft::Shell
 {
+	inline LRESULT CALLBACK process_checkbox_proc(HWND control, UINT message, WPARAM wparam,
+		LPARAM lparam, UINT_PTR, DWORD_PTR)
+	{
+		if(message == WM_ERASEBKGND)
+			return 1;
+		if(message == WM_PAINT)
+		{
+			PAINTSTRUCT paint{};
+			HDC dc = ::BeginPaint(control, &paint);
+			RECT bounds{};
+			::GetClientRect(control, &bounds);
+			::FillRect(dc, &bounds, reinterpret_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+			int size = ::GetSystemMetrics(SM_CYMENUCHECK);
+			if(size > bounds.bottom)
+				size = bounds.bottom;
+			RECT box{0, (bounds.bottom - size) / 2, size, (bounds.bottom + size) / 2};
+			UINT state = DFCS_BUTTONCHECK;
+			if(::SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED)
+				state |= DFCS_CHECKED;
+			if(!::IsWindowEnabled(control))
+				state |= DFCS_INACTIVE;
+			::DrawFrameControl(dc, &box, DFC_BUTTON, state);
+			wchar_t text[256]{};
+			::GetWindowTextW(control, text, ARRAYSIZE(text));
+			auto oldFont = ::SelectObject(dc, reinterpret_cast<HFONT>(::SendMessageW(control, WM_GETFONT, 0, 0)));
+			::SetTextColor(dc, ::IsWindowEnabled(control) ? RGB(241, 241, 241) : RGB(128, 128, 128));
+			::SetBkMode(dc, TRANSPARENT);
+			RECT label{box.right + 5, 0, bounds.right, bounds.bottom};
+			::DrawTextW(dc, text, -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+			if(::GetFocus() == control && !(::SendMessageW(control, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+				::DrawFocusRect(dc, &label);
+			::SelectObject(dc, oldFont);
+			::EndPaint(control, &paint);
+			return 0;
+		}
+		if(message == WM_NCDESTROY)
+			::RemoveWindowSubclass(control, process_checkbox_proc, 1);
+		auto result = ::DefSubclassProc(control, message, wparam, lparam);
+		if(message == BM_SETCHECK || message == WM_SETFOCUS || message == WM_KILLFOCUS ||
+		   message == WM_ENABLE || message == WM_UPDATEUISTATE || message == WM_LBUTTONUP ||
+		   message == WM_KEYUP || message == BM_CLICK)
+			::InvalidateRect(control, nullptr, FALSE);
+		return result;
+	}
+
+	inline void draw_process_button(const DRAWITEMSTRUCT &item)
+	{
+		auto dc = item.hDC;
+		auto rect = item.rcItem;
+		::SetDCBrushColor(dc, (item.itemState & ODS_SELECTED) ? RGB(64, 64, 64) : RGB(32, 32, 32));
+		::FillRect(dc, &rect, reinterpret_cast<HBRUSH>(::GetStockObject(DC_BRUSH)));
+		::FrameRect(dc, &rect, reinterpret_cast<HBRUSH>(::GetStockObject(GRAY_BRUSH)));
+		wchar_t text[64]{};
+		::GetWindowTextW(item.hwndItem, text, ARRAYSIZE(text));
+		auto oldFont = ::SelectObject(dc, reinterpret_cast<HFONT>(::SendMessageW(item.hwndItem, WM_GETFONT, 0, 0)));
+		::SetTextColor(dc, (item.itemState & ODS_DISABLED) ? RGB(128, 128, 128) : RGB(241, 241, 241));
+		::SetBkMode(dc, TRANSPARENT);
+		::DrawTextW(dc, text, -1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+		if((item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT))
+		{
+			::InflateRect(&rect, -3, -3);
+			::DrawFocusRect(dc, &rect);
+		}
+		::SelectObject(dc, oldFont);
+	}
+
 	inline void process_dialog_error(HWND owner, const wchar_t *operation, DWORD error)
 	{
 		std::wstring message(operation);
@@ -98,10 +166,19 @@ namespace Nilesoft::Shell
 		::SetDlgItemTextW(dialog, IDC_PROCESS_HOLDERS, text.c_str());
 	}
 
-	inline INT_PTR CALLBACK process_dialog_proc(HWND dialog, UINT message, WPARAM wparam, LPARAM)
+	inline INT_PTR CALLBACK process_dialog_proc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
 	{
 		if(message == WM_INITDIALOG)
 		{
+			BOOL dark = TRUE;
+			if(FAILED(::DwmSetWindowAttribute(dialog, 20, &dark, sizeof(dark))))
+				::DwmSetWindowAttribute(dialog, 19, &dark, sizeof(dark));
+			if(!::SetWindowSubclass(::GetDlgItem(dialog, IDC_PROCESS_RESTRICT), process_checkbox_proc, 1, 0))
+			{
+				process_dialog_error(dialog, L"Cannot initialize the process dialog", ERROR_NOT_ENOUGH_MEMORY);
+				::EndDialog(dialog, IDCANCEL);
+				return TRUE;
+			}
 			ProcessPolicy policy;
 			auto status = policy.read();
 			if(status != ERROR_SUCCESS)
@@ -118,6 +195,26 @@ namespace Nilesoft::Shell
 			::SetDlgItemTextW(dialog, IDC_PROCESS_NAMES, text.c_str());
 			refresh_shell_processes(dialog);
 			return TRUE;
+		}
+		if(message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLOREDIT)
+		{
+			auto dc = reinterpret_cast<HDC>(wparam);
+			auto color = (message == WM_CTLCOLOREDIT ||
+				reinterpret_cast<HWND>(lparam) == ::GetDlgItem(dialog, IDC_PROCESS_HOLDERS)) ?
+				RGB(32, 32, 32) : RGB(0, 0, 0);
+			::SetTextColor(dc, RGB(241, 241, 241));
+			::SetBkColor(dc, color);
+			::SetDCBrushColor(dc, color);
+			return reinterpret_cast<INT_PTR>(::GetStockObject(DC_BRUSH));
+		}
+		if(message == WM_DRAWITEM)
+		{
+			auto item = reinterpret_cast<const DRAWITEMSTRUCT *>(lparam);
+			if(item && item->CtlType == ODT_BUTTON)
+			{
+				draw_process_button(*item);
+				return TRUE;
+			}
 		}
 		if(message == WM_CLOSE || (message == WM_COMMAND && LOWORD(wparam) == IDCANCEL))
 		{

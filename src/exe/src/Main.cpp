@@ -966,7 +966,13 @@ int __stdcall btn_on_paint(UI::Control* s, int msg, [[maybe_unused]] WPARAM wp, 
 		}
 		else
 		{
-			DrawString(dc, cfont, &rect, color_txt, s->Text, -1, s->Font.Format.Align | tf, 255);
+			if(s->Id == ID_PROCESSES)
+			{
+				rect.left = dpi(20);
+				DrawString(dc, cfont, &rect, color_txt, s->Text, -1, DT_LEFT | tf, 255);
+			}
+			else
+				DrawString(dc, cfont, &rect, color_txt, s->Text, -1, s->Font.Format.Align | tf, 255);
 		}
 		::DeleteObject(cfont);
 	}
